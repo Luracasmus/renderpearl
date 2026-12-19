@@ -52,7 +52,13 @@ out
 
 void main() {
 	immut vec3 view = rot_trans_mmul(mat4(gl_ModelViewMatrix), vec3(gl_Vertex));
-	immut vec4 clip = proj_mmul(mat4(gl_ProjectionMatrix), view);
+	immut vec4 clip = (
+		#ifdef HAND
+			mat4(gl_ProjectionMatrix) * vec4(view, 1.0) // Required for the swaying/bobbing animation.
+		#else
+			proj_mmul(mat4(gl_ProjectionMatrix), view)
+		#endif
+	);
 	gl_Position = clip;
 
 	v.coord = rot_trans_mmul(mat4(gl_TextureMatrix[0]), vec2(gl_MultiTexCoord0));
