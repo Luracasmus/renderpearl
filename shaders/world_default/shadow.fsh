@@ -59,7 +59,7 @@
 					vec4 _clrwl_color; vec2 _clrwl_light; float _clrwl_ao; vec4 _clrwl_overlay_color;
 					clrwl_computeFragment(raw_color, _clrwl_color, _clrwl_light, _clrwl_ao, _clrwl_overlay_color);
 				#else
-					if (raw_color.a < alphaTestRef) discard;
+					if (raw_color.a < alphaTestRef) { discard; }
 				#endif
 			#endif
 		#endif

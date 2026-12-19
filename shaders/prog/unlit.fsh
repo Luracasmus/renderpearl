@@ -68,7 +68,7 @@ void main() {
 			#else
 				#ifdef ALPHA_CHECK
 					immut f16vec4 color = f16vec4(texture(gtexture, v.coord));
-					if (color.a < float16_t(alphaTestRef)) discard;
+					if (color.a < float16_t(alphaTestRef)) { discard; return; }
 				#else
 					immut f16vec3 color = f16vec3(texture(gtexture, v.coord).rgb);
 				#endif
@@ -79,7 +79,7 @@ void main() {
 			/* // Currently unused.
 				#ifdef ALPHA_CHECK
 					immut f16vec4 color = f16vec4(texture(gtexture, v.coord));
-					if (color.a < float16_t(alphaTestRef)) discard;
+					if (color.a < float16_t(alphaTestRef)) { discard; return; }
 				#else
 					immut f16vec3 color = f16vec3(texture(gtexture, v.coord).rgb);
 				#endif

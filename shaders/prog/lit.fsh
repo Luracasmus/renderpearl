@@ -121,7 +121,7 @@ void main() {
 		#ifdef ALPHA_CHECK
 			immut bool will_discard = color.a < float16_t(alphaTestRef);
 
-			if (subgroupAll(will_discard)) { discard; }
+			if (subgroupAll(will_discard)) { discard; return; }
 		#else
 			const bool will_discard = false;
 		#endif
@@ -239,7 +239,10 @@ void main() {
 	);
 
 	BrdfReceiver rec = create_brdf_rec(reflects_diffuse, w_tex_normal, n_pe, roughness, f0, color.rgb);
-	immut uvec3 packed_rec = pack_brdf_rec(rec); // TODO: We might also want to compare `w_face_normal`.
+
+	#ifdef SUBGROUP_ENABLED
+		immut uvec3 packed_rec = pack_brdf_rec(rec); // TODO: We might also want to compare `w_face_normal`.
+	#endif
 
 	#ifdef CLRWL
 		immut float16_t linear_ao = float16_t(clrwl_ao);

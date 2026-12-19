@@ -275,26 +275,28 @@ BrdfReceiver create_brdf_rec(
 	);
 }
 
-// Lossily pack properties to a format that can quickly be compared to determine if two receivers are equal (or very similar).
-uvec3 pack_brdf_rec(BrdfReceiver rec) {
-	return uvec3(
-		packSnorm4x8(f16vec4(octa_encode(rec.normal), octa_encode(rec.obs_to_rec_dir))),
-		packUnorm4x8(f16vec4(rec.roughness, rec.f0)),
-		packUnorm4x8(f16vec4(rec.specular_multiplier, float16_t(rec.reflects_diffuse)))
-	);
-}
+#ifdef SUBGROUP_ENABLED
+	// Lossily pack properties to a format that can quickly be compared to determine if two receivers are equal (or very similar).
+	uvec3 pack_brdf_rec(BrdfReceiver rec) {
+		return uvec3(
+			packSnorm4x8(f16vec4(octa_encode(rec.normal), octa_encode(rec.obs_to_rec_dir))),
+			packUnorm4x8(f16vec4(rec.roughness, rec.f0)),
+			packUnorm4x8(f16vec4(rec.specular_multiplier, float16_t(rec.reflects_diffuse)))
+		);
+	}
 
-BrdfReceiver sg_broadcast_brdf_rec(BrdfReceiver rec) {
-	return BrdfReceiver(
-		subgroupBroadcastFirst(rec.reflects_diffuse),
-		f16vec3(subgroupBroadcastFirst(rec.normal)),
-		f16vec3(subgroupBroadcastFirst(rec.obs_to_rec_dir)),
-		float16_t(subgroupBroadcastFirst(rec.roughness)),
-		f16vec3(subgroupBroadcastFirst(rec.f0)),
-		f16vec3(subgroupBroadcastFirst(rec.specular_multiplier)),
-		float16_t(subgroupBroadcastFirst(rec.n_dot_v))
-	);
-}
+	BrdfReceiver sg_broadcast_brdf_rec(BrdfReceiver rec) {
+		return BrdfReceiver(
+			subgroupBroadcastFirst(rec.reflects_diffuse),
+			f16vec3(subgroupBroadcastFirst(rec.normal)),
+			f16vec3(subgroupBroadcastFirst(rec.obs_to_rec_dir)),
+			float16_t(subgroupBroadcastFirst(rec.roughness)),
+			f16vec3(subgroupBroadcastFirst(rec.f0)),
+			f16vec3(subgroupBroadcastFirst(rec.specular_multiplier)),
+			float16_t(subgroupBroadcastFirst(rec.n_dot_v))
+		);
+	}
+#endif
 
 #ifdef FLOAT16
 	// fp16 adaptation, see https://google.github.io/filament/Filament.html#listing_speculardfp16
