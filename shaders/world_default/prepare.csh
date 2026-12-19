@@ -26,6 +26,7 @@ uniform layout(rgba16f) writeonly restrict image2D colorimg0;
 	#include "/lib/prng/pcg.glsl"
 #endif
 
+#define RENDER_CEL_BODY_BLOOM
 #include "/lib/fog.glsl"
 
 void main() {

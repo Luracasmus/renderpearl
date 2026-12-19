@@ -17,8 +17,10 @@ in VertexData { layout(location = 0, component = 0) flat uint tint; } v;
 #include "/lib/srgb.glsl"
 #include "/lib/luminance.glsl"
 #include "/lib/skylight.glsl"
-#include "/lib/fog.glsl"
 #include "/lib/prng/pcg.glsl"
+
+#define RENDER_CEL_BODY_BLOOM
+#include "/lib/fog.glsl"
 
 void main() {
 	immut vec3 ndc = fma(vec3(gl_FragCoord.xy / vec2(unpackUint2x16(uint(packedView))), gl_FragCoord.z), vec3(2.0), vec3(-1.0));

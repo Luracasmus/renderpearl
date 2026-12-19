@@ -62,16 +62,23 @@ float16_t sky_fog(float16_t height) {
 					immut float16_t day = float16_t(skyState.y);
 
 					color = fma(
-						min(
-							day + float16_t(0.5),
-							float16_t(1.0)) * f16vec3(float16_t(SUN_BLOOM) * float16_t(pow(sun, 256.0)) + day * float16_t(SKY_BLOOM) * pow(float16_t(sun), float16_t(3.0))
+						min(day + float16_t(0.5), float16_t(1.0)) * f16vec3(
+							day * float16_t(SKY_BLOOM) * pow(float16_t(sun), float16_t(3.0))
+							#ifdef RENDER_CEL_BODY_BLOOM
+								+ float16_t(SUN_BLOOM) * float16_t(pow(sun, 256.0))
+							#endif
 						),
 						float16_t(0.35) * skylight_col,
 						color
 					);
 
 					color = fma(
-						f16vec3(float16_t(SUN_BLOOM) * float16_t(pow(moon, 256.0)) + float16_t(SKY_BLOOM) * pow(float16_t(moon), float16_t(3.0))),
+						f16vec3(
+							float16_t(SKY_BLOOM) * pow(float16_t(moon), float16_t(3.0))
+							#ifdef RENDER_CEL_BODY_BLOOM
+								+ float16_t(SUN_BLOOM) * float16_t(pow(moon, 256.0))
+							#endif
+						),
 						f16vec3(0.104, 0.112, 0.152) * skylight_col,
 						color
 					);
