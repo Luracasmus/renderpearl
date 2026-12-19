@@ -1,7 +1,6 @@
 #include "/prelude/core.glsl"
 
 /* RENDERTARGETS: 0 */
-
 #ifdef TRANSLUCENT
 	layout(location = 0) out IO_F16VEC4 colortex0;
 #else
@@ -9,9 +8,9 @@
 #endif
 
 #ifdef CLRWL
-	layout(depth_greater) out float gl_FragDepth;
+	layout(DEPTH_FURTHER) out float gl_FragDepth;
 #elif defined ALPHA_CHECK
-	layout(depth_greater) out float gl_FragDepth;
+	layout(DEPTH_FURTHER) out float gl_FragDepth;
 
 	uniform float alphaTestRef;
 #else

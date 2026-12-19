@@ -10,16 +10,15 @@
 #endif
 
 /* RENDERTARGETS: 0 */
-
 #ifdef TRANSLUCENT // Requires `TINTED`
 	layout(location = 0) out IO_F16VEC4 colortex0;
 #else
 	layout(location = 0) out IO_F16VEC3 colortex0;
 
 	#ifdef CLRWL
-		layout(depth_greater) out float gl_FragDepth;
+		layout(DEPTH_FURTHER) out float gl_FragDepth;
 	#elif defined ALPHA_CHECK
-		layout(depth_greater) out float gl_FragDepth;
+		layout(DEPTH_FURTHER) out float gl_FragDepth;
 
 		uniform float alphaTestRef;
 	#else

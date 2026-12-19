@@ -2,7 +2,7 @@
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out IO_F16VEC4 colortex0;
-layout(depth_greater) out float gl_FragDepth;
+layout(DEPTH_FURTHER) out float gl_FragDepth;
 
 uniform sampler2D depthtex0;
 uniform mat4 dhProjectionInverse;

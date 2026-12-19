@@ -252,3 +252,10 @@
 	#define IO_F16VEC3 f16vec3
 	#define IO_F16VEC4 f16vec4
 #endif
+
+#if MC_VERSION >= 260200
+	// Reversed Z is used here.
+	#define DEPTH_FURTHER depth_less
+#else
+	#define DEPTH_FURTHER depth_greater
+#endif

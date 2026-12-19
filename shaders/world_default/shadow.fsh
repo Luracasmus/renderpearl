@@ -20,7 +20,7 @@
 			#include "/lib/srgb.glsl"
 		#else
 			/* DRAWBUFFERS: */
-			layout(depth_greater) out float gl_FragDepth;
+			layout(DEPTH_FURTHER) out float gl_FragDepth;
 
 			uniform float alphaTestRef;
 		#endif
