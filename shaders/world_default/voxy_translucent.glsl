@@ -1,7 +1,6 @@
 #include "/prelude/config.glsl"
 #undef SIZED_16_8
 #define MINMAX_3 0
-#define MUL_32x16 0
 #define SUBGROUP 0
 #include "/prelude/compat.glsl"
 #include "/prelude/directive.glsl"

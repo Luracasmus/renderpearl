@@ -108,7 +108,6 @@
 // COMPAT
 	#define CONST_IMMUT 1 // [0 1 2]
 	#define MINMAX_3 2 // [0 1 2 3]
-	#define MUL_32x16 2 // [0 1 2 3]
 	#define SUBGROUP 2 // [0 1 2 3]
 	#define SIZED_16_8
 	// #define BUFFER_16_8

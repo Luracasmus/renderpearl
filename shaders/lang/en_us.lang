@@ -248,13 +248,6 @@ screen.COMPAT=§6◀§r Compatibility §6▶
 		value.MINMAX_3.2=§c⚠§r On (assume support based on device)
 		value.MINMAX_3.3=§c⚠§r On (always)
 
-	option.MUL_32x16=§e⌚§r 32x16-Bit Multiplication
-		option.MUL_32x16.comment=Performs multiplication between 32-bit integers and integers in the 16-bit-representable range using special functions provided by the §oINTEL_shader_integer_functions2§r extension, which may be faster than regular 32-bit multiplication operators\n\n§c⚠§r May be incompatible with some graphics drivers if extension support is assumed
-		value.MUL_32x16.0=§cOff
-		value.MUL_32x16.1=On (check for support)
-		value.MUL_32x16.2=§c⚠§r On (assume support based on device)
-		value.MUL_32x16.3=§c⚠§r On (always)
-
 	option.SUBGROUP=§e⌚§r Subgroup Operations
 		option.SUBGROUP.comment=Enables operations and variables provided by the §oKHR_shader_subgroup§r extension, which allow fast sharing of data between shader invocations within a subgroup\nThis is required for light list-based lighting of translucent geometry\n\n§c⚠§r May be incompatible with some graphics drivers if extension support is assumed
 		value.SUBGROUP.0=§cOff
