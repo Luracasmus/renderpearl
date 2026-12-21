@@ -27,17 +27,9 @@ const float voxelDistance = 15.0;
 	#define SM_ACTIVE
 	const int shadowMapResolution = SM_RES;
 
-	#ifdef VULKAN
-		// RGB565 isn't supported.
-
-		/*
-			const int shadowcolor0Format = RGB10_A2;
-		*/
-	#else
-		/*
-			const int shadowcolor0Format = RGB565;
-		*/
-	#endif
+	/*
+		const int shadowcolor0Format = RGB565;
+	*/
 #else
 	/*
 		const int shadowMapResolution = 1;
