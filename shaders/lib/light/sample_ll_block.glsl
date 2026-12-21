@@ -1,3 +1,38 @@
+readonly
+#include "/buf/ll.glsl"
+
+void get_light_basic(uint16_t i, vec3 pos_offset, out uint light_data, out f16vec3 light_pos, out float16_t offset_intensity) {
+	light_data = ll.data[i];
+
+	light_pos = f16vec3(vec3(
+		light_data & 511u,
+		bitfieldExtract(light_data, 9, 9),
+		bitfieldExtract(light_data, 18, 9)
+	) + pos_offset);
+
+	offset_intensity = float16_t(bitfieldExtract(light_data, 27, 4)) + float16_t(0.5);
+}
+
+void get_light_misc(uint16_t i, uint light_data, out f16vec3 light_color, out bool is_wide) {
+	is_wide = light_data >= 0x80000000u;
+
+	#ifdef INT16
+		immut uint16_t packed_light_color = ll.color[i];
+		light_color = f16vec3(
+			(packed_light_color >> uint16_t(6u)) & uint16_t(31u),
+			packed_light_color & uint16_t(63u),
+			(packed_light_color >> uint16_t(11u))
+		);
+	#else
+		immut uint packed_light_color = bitfieldExtract(ll.color[i/2u], int(16u * (i & 1u)), 16);
+		light_color = f16vec3(
+			bitfieldExtract(uint(packed_light_color), 6, 5),
+			packed_light_color & uint16_t(63u),
+			(packed_light_color >> uint16_t(11u))
+		);
+	#endif
+}
+
 void sample_ll_block_light(
 	inout f16vec3 reflected,
 	float16_t offset_intensity, // `offset_intensity == intensity + 0.5` to account for the distance from the light source to the edge of the block it belongs to, where the falloff actually starts in vanilla lighting.

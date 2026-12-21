@@ -72,11 +72,9 @@ in
 #endif
 
 #ifdef SUBGROUP_ENABLED
-	#include "/lib/light/sample_ll_block.glsl"
-
-	readonly
-	#include "/buf/ll.glsl"
 	uniform ivec3 cameraPositionInt;
+
+	#include "/lib/light/sample_ll_block.glsl"
 #endif
 
 #ifndef NO_NORMAL
@@ -304,36 +302,14 @@ void main() {
 					immut uint16_t collab_inv_i = chunk_i + chunk_inv_id;
 
 					if (collab_inv_i < global_len) {
-						immut uint light_data = ll.data[collab_inv_i];
-
-						immut f16vec3 w_rel_light = f16vec3(vec3(
-							light_data & 511u,
-							bitfieldExtract(light_data, 9, 9),
-							bitfieldExtract(light_data, 18, 9)
-						) + pe_and_ll_offset);
-
-						immut float16_t offset_intensity = float16_t(bitfieldExtract(light_data, 27, 4)) + float16_t(0.5);
+						uint light_data; f16vec3 w_rel_light; float16_t offset_intensity;
+						get_light_basic(collab_inv_i, pe_and_ll_offset, light_data, w_rel_light, offset_intensity);
 
 						immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
 
 						if (mhtn_dist < offset_intensity) {
-							immut bool is_wide = light_data >= 0x80000000u;
-
-							#ifdef INT16
-								immut uint16_t packed_light_color = ll.color[collab_inv_i];
-								immut f16vec3 light_color = f16vec3(
-									(packed_light_color >> uint16_t(6u)) & uint16_t(31u),
-									packed_light_color & uint16_t(63u),
-									(packed_light_color >> uint16_t(11u))
-								);
-							#else
-								immut uint packed_light_color = bitfieldExtract(ll.color[collab_inv_i/2u], int(16u * (collab_inv_i & 1u)), 16);
-								immut f16vec3 light_color = f16vec3(
-									bitfieldExtract(uint(packed_light_color), 6, 5),
-									packed_light_color & uint16_t(63u),
-									(packed_light_color >> uint16_t(11u))
-								);
-							#endif
+							f16vec3 light_color; bool is_wide;
+							get_light_misc(collab_inv_i, light_data, light_color, is_wide);
 
 							sample_ll_block_light(reflected, offset_intensity, sg_w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, sg_rec);
 						}
@@ -346,7 +322,6 @@ void main() {
 				if (is_maybe_ll_lit) {
 					lit_max_pe = f16vec3(pe);
 					lit_max_view = f16vec3(view);
-
 					lit_min_pe = lit_max_pe;
 					lit_min_view = lit_max_view;
 				} else { // We don't want unlit or helper invocations making the bounding boxes bigger but we still need them to be active.
@@ -360,14 +335,12 @@ void main() {
 
 					lit_max_pe = minus_inf.xxx;
 					lit_max_view = minus_inf.xxx;
-
 					lit_min_pe = inf.xxx;
 					lit_min_view = inf.xxx;
 				}
 
 				immut f16vec3 chunk_pe_min = f16vec3(subgroupMin(lit_min_pe));
 				immut f16vec3 chunk_pe_max = f16vec3(subgroupMax(lit_max_pe));
-
 				immut f16vec3 chunk_view_min = f16vec3(subgroupMin(lit_min_view));
 				immut f16vec3 chunk_view_max = f16vec3(subgroupMax(lit_max_view));
 
@@ -382,15 +355,8 @@ void main() {
 					immut uint16_t collab_inv_i = chunk_i + chunk_inv_id;
 
 					if (collab_inv_i < global_len) {
-						immut uint light_data = ll.data[collab_inv_i];
-
-						inv_pe_light = f16vec3(vec3(
-							light_data & 511u,
-							bitfieldExtract(light_data, 9, 9),
-							bitfieldExtract(light_data, 18, 9)
-						) + ll_offset);
-
-						inv_offset_intensity = float16_t(bitfieldExtract(light_data, 27, 4)) + float16_t(0.5);
+						uint light_data;
+						get_light_basic(collab_inv_i, ll_offset, light_data, inv_pe_light, inv_offset_intensity);
 
 						// Distance between light and closest point on bounding box.
 						// In world-aligned space (player-eye) we can use Manhattan distance.
@@ -407,23 +373,7 @@ void main() {
 							// TODO: Maybe check for when the light is closer than the size of the bounding box, meaning it will be applying to all invocations.
 
 							if (inv_is_in_bb) {
-								inv_is_wide = light_data >= 0x80000000u;
-
-								#ifdef INT16
-									immut uint16_t packed_light_color = ll.color[collab_inv_i];
-									inv_light_color = f16vec3(
-										(packed_light_color >> uint16_t(6u)) & uint16_t(31u),
-										packed_light_color & uint16_t(63u),
-										(packed_light_color >> uint16_t(11u))
-									);
-								#else
-									immut uint packed_light_color = bitfieldExtract(ll.color[collab_inv_i/2u], int(16u * (collab_inv_i & 1u)), 16);
-									inv_light_color = f16vec3(
-										bitfieldExtract(uint(packed_light_color), 6, 5),
-										packed_light_color & uint16_t(63u),
-										(packed_light_color >> uint16_t(11u))
-									);
-								#endif
+								get_light_misc(collab_inv_i, light_data, inv_light_color, inv_is_wide);
 							}
 						}
 					} else {
