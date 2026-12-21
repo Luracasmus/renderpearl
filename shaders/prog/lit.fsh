@@ -286,7 +286,7 @@ void main() {
 			if (is_maybe_ll_lit) {
 				inv_sg_uniform = subgroupAllEqual(packed_rec);
 			}
-			const bool sg_uniform = SG_BROADCAST_NONCONST(inv_sg_uniform, first_inv_ll_lit); // Whether all `is_maybe_ll_lit` invocations have equal receiver data.
+			const bool sg_uniform = SG_BROADCAST_NONCONST(inv_sg_uniform, first_inv_ll_lit); // Whether all `is_maybe_ll_lit` invocations have equal receiver data. TODO: This causes problems somehow on cutout edges.
 
 			if (sg_uniform) {
 				// Vectorize light sampling to work on the whole subgroup as one chunk. We broadcast the shared stuff from the first `is_maybe_ll_lit` invocation.
