@@ -94,7 +94,7 @@ void sample_shadow(
 ) {
 	if (min(face_n_dot_l, tex_n_dot_l) > min_n_dot_l) {
 		const float16_t sm_dist = float16_t(shadowDistance * shadowDistanceRenderMul);
-		immut f16vec3 reflected = brdf(rec, tex_n_dot_l, n_w_shadow_light);
+		immut f16vec3 reflected = f16vec3(0.0);
 
 		f16vec3 dir_sky_light = sky_light_color * reflected;
 
