@@ -371,24 +371,25 @@ void main() {
 				immut f16vec3 chunk_view_min = f16vec3(subgroupMin(lit_min_view));
 				immut f16vec3 chunk_view_max = f16vec3(subgroupMax(lit_max_view));
 
+				bool quad_is_maybe_ll_lit =
+					subgroupQuadBroadcast(is_maybe_ll_lit, 0u) ||
+					subgroupQuadBroadcast(is_maybe_ll_lit, 1u) ||
+					subgroupQuadBroadcast(is_maybe_ll_lit, 2u) ||
+					subgroupQuadBroadcast(is_maybe_ll_lit, 3u);
+
 				bool sg_quad_uniform;
-				bool quad_is_maybe_ll_lit;
+
 				uint8_t quad_inv_id; // Invocation index within the quad.
 				// TODO: Make sure the quad uniform stuff is actually worth it. It seems to also have a somewhat significant cost (maybe the shuffling instead of broadcasting is bad?).
-				immut bool quad_uniform =
+				immut bool quad_uniform = !quad_is_maybe_ll_lit || (
 					subgroupQuadBroadcast(packed_rec, 0u) == subgroupQuadBroadcast(packed_rec, 1u) &&
 					subgroupQuadBroadcast(packed_rec, 1u) == subgroupQuadBroadcast(packed_rec, 2u) &&
-					subgroupQuadBroadcast(packed_rec, 2u) == subgroupQuadBroadcast(packed_rec, 3u); // All fragments in the quad will be lit the same by the same lights.
+					subgroupQuadBroadcast(packed_rec, 2u) == subgroupQuadBroadcast(packed_rec, 3u)
+				); // All fragments in the quad are either unlit or will be lit the same by the same lights.
 
 				sg_quad_uniform = subgroupAll(quad_uniform);
 
 				if (sg_quad_uniform) {
-					quad_is_maybe_ll_lit =
-						subgroupQuadBroadcast(is_maybe_ll_lit, 0u) ||
-						subgroupQuadBroadcast(is_maybe_ll_lit, 1u) ||
-						subgroupQuadBroadcast(is_maybe_ll_lit, 2u) ||
-						subgroupQuadBroadcast(is_maybe_ll_lit, 3u);
-
 					quad_inv_id = uint8_t(uint16_t(gl_SubgroupInvocationID) & uint16_t(3u));
 				}
 
