@@ -253,6 +253,13 @@
 	#define IO_F16VEC4 f16vec4
 #endif
 
+// AMD drivers for Windows don't support non-constant indices in `subgroupBroadcast` (<= SPIR-V 1.4 limitation).
+#if defined MC_OS_WINDOWS && (defined MC_GL_VENDOR_AMD || defined MC_GL_VENDOR_ATI)
+	#define SG_BROADCAST_NONCONST(value, id) subgroupBroadcastFirst(subgroupShuffle(value, subgroupBroadcastFirst(id)))
+#else
+	#define SG_BROADCAST_NONCONST(value, id) subgroupBroadcast(value, id)
+#endif
+
 #if MC_VERSION >= 260200
 	// Reversed Z is used here.
 	#define DEPTH_FURTHER depth_less

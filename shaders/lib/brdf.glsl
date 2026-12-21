@@ -285,15 +285,15 @@ BrdfReceiver create_brdf_rec(
 		);
 	}
 
-	BrdfReceiver sg_broadcast_brdf_rec(BrdfReceiver rec) {
+	BrdfReceiver sg_broadcast_brdf_rec(BrdfReceiver rec, uint16_t first_inv_ll_lit) {
 		return BrdfReceiver(
-			subgroupBroadcastFirst(rec.reflects_diffuse),
-			f16vec3(subgroupBroadcastFirst(rec.normal)),
-			f16vec3(subgroupBroadcastFirst(rec.obs_to_rec_dir)),
-			float16_t(subgroupBroadcastFirst(rec.roughness)),
-			f16vec3(subgroupBroadcastFirst(rec.f0)),
-			f16vec3(subgroupBroadcastFirst(rec.specular_multiplier)),
-			float16_t(subgroupBroadcastFirst(rec.n_dot_v))
+			SG_BROADCAST_NONCONST(rec.reflects_diffuse, first_inv_ll_lit),
+			f16vec3(SG_BROADCAST_NONCONST(rec.normal, first_inv_ll_lit)),
+			f16vec3(SG_BROADCAST_NONCONST(rec.obs_to_rec_dir, first_inv_ll_lit)),
+			float16_t(SG_BROADCAST_NONCONST(rec.roughness, first_inv_ll_lit)),
+			f16vec3(SG_BROADCAST_NONCONST(rec.f0, first_inv_ll_lit)),
+			f16vec3(SG_BROADCAST_NONCONST(rec.specular_multiplier, first_inv_ll_lit)),
+			float16_t(SG_BROADCAST_NONCONST(rec.n_dot_v, first_inv_ll_lit))
 		);
 	}
 #endif

@@ -72,13 +72,6 @@ in
 #endif
 
 #ifdef SUBGROUP_ENABLED
-	// AMD drivers for Windows don't support non-constant indices in `subgroupBroadcast` (<= SPIR-V 1.4 limitation).
-	#if defined MC_OS_WINDOWS && (defined MC_GL_VENDOR_AMD || defined MC_GL_VENDOR_ATI)
-		#define SG_BROADCAST_NONCONST(value, id) subgroupBroadcastFirst(subgroupShuffle(value, subgroupBroadcastFirst(id)))
-	#else
-		#define SG_BROADCAST_NONCONST(value, id) subgroupBroadcast(value, id)
-	#endif
-
 	#include "/lib/light/sample_ll_block.glsl"
 
 	readonly
@@ -270,7 +263,7 @@ void main() {
 		f16vec3 block_light = smoothstep(float16_t(0.0), float16_t(1.0), block_sky_light.x) * f16vec3(0.075 * vec3(BL_FALLBACK_R, BL_FALLBACK_G, BL_FALLBACK_B));
 	#endif
 
-	immut float16_t ind_bl = float16_t(IND_BL) * ao; // TODO: This needs to also snap to texels, or we need to stop using it in the light list sampling since it varies between "uniform" invocations.
+	immut float16_t ind_bl = float16_t(IND_BL) * ao; // TODO: This needs to also snap to texels, or we need to stop using it in the light list sampling since it varies between "uniform" invocations, or maybe we just don't care.
 	block_light *= ind_bl;
 
 	#ifdef SUBGROUP_ENABLED
@@ -289,12 +282,22 @@ void main() {
 
 			f16vec3 reflected = f16vec3(0.0);
 
-			if (subgroupAllEqual(packed_rec)) {
-				// Vectorize light sampling to work on the whole subgroup as one chunk.
+			const uint16_t first_inv_ll_lit = uint16_t(subgroupBallotFindLSB(subgroupBallot(is_maybe_ll_lit)));
 
-				rec = sg_broadcast_brdf_rec(rec);
-				pe = subgroupBroadcastFirst(pe);
-				w_face_normal = f16vec3(subgroupBroadcastFirst(w_face_normal));
+			bool inv_sg_uniform;
+			if (is_maybe_ll_lit) {
+				inv_sg_uniform = subgroupAllEqual(packed_rec);
+			}
+			const bool sg_uniform = SG_BROADCAST_NONCONST(inv_sg_uniform, first_inv_ll_lit); // Whether all `is_maybe_ll_lit` invocations have equal receiver data.
+
+			if (sg_uniform) {
+				// Vectorize light sampling to work on the whole subgroup as one chunk. We broadcast the shared stuff from the first `is_maybe_ll_lit` invocation.
+
+				const BrdfReceiver sg_rec = sg_broadcast_brdf_rec(rec, first_inv_ll_lit);
+				const vec3 sg_pe = SG_BROADCAST_NONCONST(pe, first_inv_ll_lit);
+				const f16vec3 sg_w_face_normal = f16vec3(SG_BROADCAST_NONCONST(w_face_normal, first_inv_ll_lit));
+
+				const vec3 pe_and_ll_offset = ll_offset - sg_pe;
 
 				for (uint16_t chunk_i = uint16_t(0u); chunk_i < global_len; chunk_i += chunk_invs) {
 					// Check if light is inside the subgroup bounding boxes.
@@ -303,15 +306,13 @@ void main() {
 					if (collab_inv_i < global_len) {
 						immut uint light_data = ll.data[collab_inv_i];
 
-						immut f16vec3 pe_light = f16vec3(vec3(
+						immut f16vec3 w_rel_light = f16vec3(vec3(
 							light_data & 511u,
 							bitfieldExtract(light_data, 9, 9),
 							bitfieldExtract(light_data, 18, 9)
-						) + ll_offset);
+						) + pe_and_ll_offset);
 
 						immut float16_t offset_intensity = float16_t(bitfieldExtract(light_data, 27, 4)) + float16_t(0.5);
-
-						immut f16vec3 w_rel_light = f16vec3(vec3(pe_light) - pe);
 
 						immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
 
@@ -334,7 +335,7 @@ void main() {
 								);
 							#endif
 
-							sample_ll_block_light(reflected, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
+							sample_ll_block_light(reflected, offset_intensity, sg_w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, sg_rec);
 						}
 					}
 				}
@@ -420,9 +421,10 @@ void main() {
 
 						if (inv_is_in_bb) {
 							immut f16vec3 v_light = f16vec3(inv_pe_light * MV_INV);
-							immut float16_t euclid_dist_from_view_bb = distance(v_light, clamp(v_light, chunk_view_min, chunk_view_max));
+							immut f16vec3 v_light_to_view_bb = v_light - clamp(v_light, chunk_view_min, chunk_view_max);
+							immut float16_t sq_euclid_dist_from_view_bb = dot(v_light_to_view_bb, v_light_to_view_bb);
 
-							inv_is_in_bb = euclid_dist_from_view_bb <= inv_offset_intensity;
+							inv_is_in_bb = sq_euclid_dist_from_view_bb <= (inv_offset_intensity*inv_offset_intensity);
 							// TODO: Maybe check for when the light is closer than the size of the bounding box, meaning it will be applying to all invocations.
 
 							if (inv_is_in_bb) {
@@ -582,29 +584,8 @@ void main() {
 			color.rgb *= light;
 
 			#ifdef TRANSLUCENT
-				/*
-					immut float solid_depth = texelFetch(depthtex1, ivec2(gl_FragCoord.xy), 0).r;
-
-					if (solid_depth < 1.0) {
-						immut vec3 solid_ndc = fma(vec3(gl_FragCoord.xy / vec2(view_size()), solid_depth), vec3(2.0), vec3(-1.0));
-						immut vec3 solid_pe = mat3(gbufferModelViewInverse) * proj_inv(gbufferProjectionInverse, solid_ndc);
-						immut float16_t fog = min(fog(solid_pe) + float16_t(1.0 - exp(-0.0125 / fogState.y * length(solid_pe))), float16_t(1.0)); // TODO: Make this less cursed.
-
-						#if defined END || defined NETHER
-							color.rgb = mix(color.rgb, color.rgb * linear(f16vec3(fogColor)), fog);
-						#else
-							immut vec3 n_pe = normalize(solid_pe);
-							immut float16_t sky_fog = sky_fog(float16_t(n_pe.y));
-							immut f16vec3 fog_col = sky(sky_fog, n_pe, mat3(gbufferModelViewInverse) * shadowLightDirection);
-							color.rgb = mix(color.rgb, mix(color.rgb * fog_col, fog_col, fog), fog);
-						#endif
-
-						color.a = saturate(color.a + fog);
-					} // TODO: Self-colored fog should be based on the distance between the current surface and the solid one behind it, not the distance from the camera to the solid surface.
-				*/
-
 				#if !defined VOXY && !defined DISTANT_HORIZONS
-					color.a *= float16_t(1.0) - vanilla_fog(pe + mvInv3, float16_t(far)); // TODO: Look into if this should be pe or pf.
+					color.a *= float16_t(1.0) - vanilla_fog(pe, float16_t(far));
 				#endif
 
 				colortex0 = color;
