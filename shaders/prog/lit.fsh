@@ -282,7 +282,7 @@ void main() {
 
 			f16vec3 reflected = f16vec3(0.0);
 
-			const uint16_t first_inv_ll_lit = uint16_t(subgroupBallotFindLSB(subgroupBallot(is_maybe_ll_lit)));
+			const uint8_t first_inv_ll_lit = uint8_t(subgroupBallotFindLSB(subgroupBallot(is_maybe_ll_lit)));
 
 			bool inv_sg_uniform;
 			if (is_maybe_ll_lit) {
@@ -371,28 +371,6 @@ void main() {
 				immut f16vec3 chunk_view_min = f16vec3(subgroupMin(lit_min_view));
 				immut f16vec3 chunk_view_max = f16vec3(subgroupMax(lit_max_view));
 
-				bool quad_is_maybe_ll_lit =
-					subgroupQuadBroadcast(is_maybe_ll_lit, 0u) ||
-					subgroupQuadBroadcast(is_maybe_ll_lit, 1u) ||
-					subgroupQuadBroadcast(is_maybe_ll_lit, 2u) ||
-					subgroupQuadBroadcast(is_maybe_ll_lit, 3u);
-
-				bool sg_quad_uniform;
-
-				uint8_t quad_inv_id; // Invocation index within the quad.
-				// TODO: Make sure the quad uniform stuff is actually worth it. It seems to also have a somewhat significant cost (maybe the shuffling instead of broadcasting is bad?).
-				immut bool quad_uniform = !quad_is_maybe_ll_lit || (
-					subgroupQuadBroadcast(packed_rec, 0u) == subgroupQuadBroadcast(packed_rec, 1u) &&
-					subgroupQuadBroadcast(packed_rec, 1u) == subgroupQuadBroadcast(packed_rec, 2u) &&
-					subgroupQuadBroadcast(packed_rec, 2u) == subgroupQuadBroadcast(packed_rec, 3u)
-				); // All fragments in the quad are either unlit or will be lit the same by the same lights.
-
-				sg_quad_uniform = subgroupAll(quad_uniform);
-
-				if (sg_quad_uniform) {
-					quad_inv_id = uint8_t(uint16_t(gl_SubgroupInvocationID) & uint16_t(3u));
-				}
-
 				for (uint16_t chunk_i = uint16_t(0u); chunk_i < global_len; chunk_i += chunk_invs) {
 					bool inv_is_in_bb;
 					float16_t inv_offset_intensity;
@@ -459,62 +437,22 @@ void main() {
 						immut uint8_t lsb = uint8_t(subgroupBallotFindLSB(in_bb_ballot));
 						immut uint8_t msb = uint8_t(subgroupBallotFindMSB(in_bb_ballot));
 
-						if (sg_quad_uniform) {
-							// Vectorize light sampling to work on chunks of 4, using quad operations.
+						for (uint8_t i = lsb; i <= msb; i++) {
+							if (subgroupBallotBitExtract(in_bb_ballot, i)) { // This is always true when `i == lsb` or `i == msb`.
+								immut float16_t offset_intensity = float16_t(SG_BROADCAST_NONCONST(inv_offset_intensity, i));
+								immut f16vec3 pe_light = f16vec3(SG_BROADCAST_NONCONST(inv_pe_light, i));
+								immut bool is_wide = SG_BROADCAST_NONCONST(inv_is_wide, i);
+								immut f16vec3 light_color = f16vec3(SG_BROADCAST_NONCONST(inv_light_color, i));
 
-							for (uint16_t i0 = uint16_t(lsb); i0 <= uint16_t(msb); i0 += uint16_t(4u)) {
-								immut bvec4 chunk_in_bb = bvec4(
-									subgroupBallotBitExtract(in_bb_ballot, i0),
-									subgroupBallotBitExtract(in_bb_ballot, i0 + uint16_t(1u)),
-									subgroupBallotBitExtract(in_bb_ballot, i0 + uint16_t(2u)),
-									subgroupBallotBitExtract(in_bb_ballot, i0 + uint16_t(3u))
-								); // These are always true when `i + ?? == lsb` or `i + ?? == msb`.
+								immut f16vec3 w_rel_light = f16vec3(vec3(pe_light) - pe);
+								immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
 
-								if (any(chunk_in_bb)) {
-									immut uint8_t i = uint8_t(i0) + quad_inv_id;
-
-									immut float16_t offset_intensity = float16_t(subgroupShuffle(inv_offset_intensity, i));
-									immut f16vec3 pe_light = f16vec3(subgroupShuffle(inv_pe_light, i));
-									immut bool is_wide = subgroupShuffle(inv_is_wide, i);
-									immut f16vec3 light_color = f16vec3(subgroupShuffle(inv_light_color, i));
-
-									if (chunk_in_bb[quad_inv_id]) {
-										immut f16vec3 w_rel_light = f16vec3(vec3(pe_light) - pe);
-
-										immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
-
-										if (mhtn_dist < offset_intensity) {
-											sample_ll_block_light(reflected, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
-										}
-									}
-								}
-							}
-						} else {
-							for (uint8_t i = lsb; i <= msb; i++) {
-								if (subgroupBallotBitExtract(in_bb_ballot, i)) { // This is always true when `i == lsb` or `i == msb`.
-									immut float16_t offset_intensity = float16_t(SG_BROADCAST_NONCONST(inv_offset_intensity, i));
-									immut f16vec3 pe_light = f16vec3(SG_BROADCAST_NONCONST(inv_pe_light, i));
-									immut bool is_wide = SG_BROADCAST_NONCONST(inv_is_wide, i);
-									immut f16vec3 light_color = f16vec3(SG_BROADCAST_NONCONST(inv_light_color, i));
-
-									immut f16vec3 w_rel_light = f16vec3(vec3(pe_light) - pe);
-									immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
-
-									if (mhtn_dist < offset_intensity) {
-										sample_ll_block_light(reflected, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
-									}
+								if (mhtn_dist < offset_intensity) {
+									sample_ll_block_light(reflected, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
 								}
 							}
 						}
 					}
-				}
-
-				if (sg_quad_uniform) {
-					reflected =
-						f16vec3(subgroupQuadBroadcast(reflected, 0u)) +
-						f16vec3(subgroupQuadBroadcast(reflected, 1u)) +
-						f16vec3(subgroupQuadBroadcast(reflected, 2u)) +
-						f16vec3(subgroupQuadBroadcast(reflected, 3u)); // The different invocations in the quad processed different lights which all affect all of the quad.
 				}
 			}
 
