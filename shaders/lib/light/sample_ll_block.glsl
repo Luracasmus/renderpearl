@@ -34,8 +34,7 @@ void get_light_misc(uint16_t i, uint light_data, out f16vec3 light_color, out bo
 }
 
 void sample_ll_block_light(
-	inout f16vec3 specular,
-	inout f16vec3 diffuse,
+	inout f16vec3 reflected,
 	float16_t offset_intensity, // `offset_intensity == intensity + 0.5` to account for the distance from the light source to the edge of the block it belongs to, where the falloff actually starts in vanilla lighting.
 	f16vec3 w_face_normal,
 	float16_t ind_bl,
@@ -64,15 +63,13 @@ void sample_ll_block_light(
 
 	immut float16_t tex_n_dot_l = dot(rec.normal, n_w_rel_light);
 
-	f16vec3 this_specular = f16vec3(0.0);
-	f16vec3 this_diffuse = ind_bl.xxx; // Very fake GI.
+	f16vec3 this_reflected = ind_bl.xxx; // Very fake GI.
 
 	if (min(tex_n_dot_l, dot(w_face_normal, n_w_rel_light)) > min_n_dot_l) {
-		brdf(rec, tex_n_dot_l, n_w_rel_light, this_specular, this_diffuse);
+		this_reflected += brdf(rec, tex_n_dot_l, n_w_rel_light);
 	}
 
-	specular = fma(this_specular, light_color, specular);
-	diffuse = fma(this_diffuse, light_color, diffuse);
+	reflected = fma(this_reflected, light_color, reflected);
 }
 
 f16vec3 mix_ll_block_light(f16vec3 fallback_block_light, float16_t chebyshev_dist, float16_t block_light_level, f16vec3 reflected) {

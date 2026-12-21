@@ -229,7 +229,7 @@ void main() {
 		#endif
 	);
 
-	BrdfReceiver rec = create_brdf_rec(reflects_diffuse, w_tex_normal, n_pe, roughness, f0);
+	BrdfReceiver rec = create_brdf_rec(reflects_diffuse, w_tex_normal, n_pe, roughness, f0, color.rgb);
 
 	#ifdef SUBGROUP_ENABLED
 		immut uvec3 packed_rec = pack_brdf_rec(rec); // TODO: We might also want to compare `w_face_normal`.
@@ -278,8 +278,7 @@ void main() {
 			immut uint16_t chunk_invs = uint16_t(subgroupBallotBitCount(chunk_ballot));
 			immut uint16_t chunk_inv_id = uint16_t(subgroupBallotExclusiveBitCount(chunk_ballot));
 
-			f16vec3 specular = f16vec3(0.0);
-			f16vec3 diffuse = f16vec3(0.0);
+			f16vec3 reflected = f16vec3(0.0);
 
 			const uint8_t first_inv_ll_lit = uint8_t(subgroupBallotFindLSB(subgroupBallot(is_maybe_ll_lit)));
 
@@ -289,22 +288,10 @@ void main() {
 			}
 			const bool sg_uniform = SG_BROADCAST_NONCONST(inv_sg_uniform, first_inv_ll_lit); // Whether all `is_maybe_ll_lit` invocations have equal receiver data.
 
-			if (true) {
+			if (sg_uniform) {
 				// Vectorize light sampling to work on the whole subgroup as one chunk. We broadcast the shared stuff from the first `is_maybe_ll_lit` invocation.
 
-				//const BrdfReceiver sg_rec = sg_broadcast_brdf_rec(rec, first_inv_ll_lit);
-
-				BrdfReceiver sg_rec;
-				if (sg_uniform) {
-					sg_rec = sg_broadcast_brdf_rec(rec, first_inv_ll_lit);
-				} else {
-					BrdfReceiver inv_sg_avg_rec;
-					if (is_maybe_ll_lit) {
-						inv_sg_avg_rec = sg_broadcast_brdf_rec(rec, first_inv_ll_lit);
-					}
-					sg_rec = sg_broadcast_brdf_rec(inv_sg_avg_rec, first_inv_ll_lit);
-				}
-
+				const BrdfReceiver sg_rec = sg_broadcast_brdf_rec(rec, first_inv_ll_lit);
 				const vec3 sg_pe = SG_BROADCAST_NONCONST(pe, first_inv_ll_lit);
 				const f16vec3 sg_w_face_normal = f16vec3(SG_BROADCAST_NONCONST(w_face_normal, first_inv_ll_lit));
 
@@ -324,14 +311,12 @@ void main() {
 							f16vec3 light_color; bool is_wide;
 							get_light_misc(collab_inv_i, light_data, light_color, is_wide);
 
-							sample_ll_block_light(specular, diffuse, offset_intensity, sg_w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, sg_rec);
+							sample_ll_block_light(reflected, offset_intensity, sg_w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, sg_rec);
 						}
 					}
 				}
 
-				// The different invocations in the subgroup processed different lights which all affect all of the subgroup.
-				specular = subgroupAdd(specular);
-				diffuse = subgroupAdd(diffuse);
+				reflected = subgroupAdd(reflected); // The different invocations in the subgroup processed different lights which all affect all of the subgroup.
 			} else {
 				f16vec3 lit_max_pe, lit_max_view, lit_min_pe, lit_min_view;
 				if (is_maybe_ll_lit) {
@@ -413,7 +398,7 @@ void main() {
 								immut float16_t mhtn_dist = dot(abs(w_rel_light), f16vec3(1.0));
 
 								if (mhtn_dist < offset_intensity) {
-									sample_ll_block_light(specular, diffuse, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
+									sample_ll_block_light(reflected, offset_intensity, w_face_normal, ind_bl, w_rel_light, mhtn_dist, light_color, is_wide, rec);
 								}
 							}
 						}
@@ -421,7 +406,7 @@ void main() {
 				}
 			}
 
-			block_light = mix_ll_block_light(block_light, chebyshev_dist, block_sky_light.x, diffuse + specular / max(color.rgb, float16_t(1.0e-3)));
+			block_light = mix_ll_block_light(block_light, chebyshev_dist, block_sky_light.x, reflected);
 		}
 	#endif
 

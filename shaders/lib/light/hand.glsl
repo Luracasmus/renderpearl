@@ -32,7 +32,7 @@ f16vec3 get_hand_light(
 	f16vec3 light;
 
 	if (min(tex_n_dot_l, dot(w_face_normal, n_w_rel_light)) > min_n_dot_l) {
-		f16vec3 reflected = f16vec3(0.0);
+		f16vec3 reflected = brdf(rec, tex_n_dot_l, n_w_rel_light);
 
 		#if HAND_LIGHT_TRACE_STEPS != 0
 			const float trace_dist = float(MAX_HAND_LIGHT_TRACE_DIST);

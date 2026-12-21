@@ -238,11 +238,6 @@ float16_t f_ab_sum(float16_t roughness, float16_t n_dot_v) {
 	return float16_t(textureLod(dfgLut, f16vec2(n_dot_v, perceptual_roughness), 0.0).r);
 }
 
-float16_t brdf_n_dot_v(f16vec3 normal, f16vec3 obs_to_rec_dir) {
-	// Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886".
-	return max(saturate(dot(normal, -obs_to_rec_dir)), float16_t(0.0001));
-}
-
 // Properties of a surface receiving light.
 struct BrdfReceiver {
 	bool reflects_diffuse;
@@ -259,13 +254,15 @@ BrdfReceiver create_brdf_rec(
 	f16vec3 normal,
 	f16vec3 obs_to_rec_dir, // Receiver direction from observer.
 	float16_t roughness,
-	f16vec3 f0
+	f16vec3 f0,
+	f16vec3 color
 ) {
-	immut float16_t n_dot_v = brdf_n_dot_v(normal, obs_to_rec_dir);
+	// Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886".
+	immut float16_t n_dot_v = max(saturate(dot(normal, -obs_to_rec_dir)), float16_t(0.0001));
 
 	immut f16vec3 specular_multiplier = (
 		float16_t(1.0) + (f0 / f_ab_sum(roughness, n_dot_v) - f0)
-	);
+	) / max(color, float16_t(1.0e-3));
 
 	return BrdfReceiver(
 		reflects_diffuse,
@@ -289,33 +286,14 @@ BrdfReceiver create_brdf_rec(
 	}
 
 	BrdfReceiver sg_broadcast_brdf_rec(BrdfReceiver rec, uint16_t first_inv_ll_lit) {
-		const f16vec3 normal = f16vec3(SG_BROADCAST_NONCONST(rec.normal, first_inv_ll_lit));
-		const f16vec3 obs_to_rec_dir = f16vec3(SG_BROADCAST_NONCONST(rec.obs_to_rec_dir, first_inv_ll_lit));
-
 		return BrdfReceiver(
 			SG_BROADCAST_NONCONST(rec.reflects_diffuse, first_inv_ll_lit),
-			normal,
-			obs_to_rec_dir,
+			f16vec3(SG_BROADCAST_NONCONST(rec.normal, first_inv_ll_lit)),
+			f16vec3(SG_BROADCAST_NONCONST(rec.obs_to_rec_dir, first_inv_ll_lit)),
 			float16_t(SG_BROADCAST_NONCONST(rec.roughness, first_inv_ll_lit)),
 			f16vec3(SG_BROADCAST_NONCONST(rec.f0, first_inv_ll_lit)),
 			f16vec3(SG_BROADCAST_NONCONST(rec.specular_multiplier, first_inv_ll_lit)),
-			brdf_n_dot_v(normal, obs_to_rec_dir)
-		);
-	}
-
-	// Should be ran with only lit invocations active.
-	BrdfReceiver sg_avg_brdf_rec(BrdfReceiver rec, uint16_t first_inv_ll_lit) {
-		const uint16_t lit_inv_count = uint16_t(subgroupBallotBitCount(subgroupBallot(true)));
-		const float16_t rcp_lit_inv_count = float16_t(1.0) / float16_t(lit_inv_count);
-
-		return BrdfReceiver(
-			uint16_t(subgroupBallotBitCount(subgroupBallot(rec.reflects_diffuse))) >= lit_inv_count,
-			normalize(f16vec3(subgroupAdd(rec.normal))),
-			normalize(f16vec3(subgroupAdd(rec.obs_to_rec_dir))),
-			float16_t(subgroupAdd(rec.roughness)) * rcp_lit_inv_count,
-			f16vec3(subgroupAdd(rec.f0)) * rcp_lit_inv_count,
-			f16vec3(subgroupAdd(rec.specular_multiplier)) * rcp_lit_inv_count,
-			float16_t(0.0) // This will be recomputed by the later broadcast.
+			float16_t(SG_BROADCAST_NONCONST(rec.n_dot_v, first_inv_ll_lit))
 		);
 	}
 #endif
@@ -377,12 +355,10 @@ float16_t fd_burley(float16_t roughness, float16_t n_dot_v, float16_t n_dot_l, f
 // Computes the sum of diffuse and specular reflected light by `rec`, not multiplied by its color.
 //
 // All inputs must be in aligned spaces.
-void brdf(
+f16vec3 brdf(
 	BrdfReceiver rec,
 	float16_t n_dot_l, // Receiver normal dot `rec_to_lig_dir`. Must be in [0, 1].
-	f16vec3 rec_to_lig_dir, // Light direction from receiver.
-	inout f16vec3 sum_specular,
-	inout f16vec3 sum_diffuse
+	f16vec3 rec_to_lig_dir // Light direction from receiver.
 ) {
 	#ifdef FLOAT16
 		immut f16vec3 half_dir = normalize(rec_to_lig_dir - rec.obs_to_rec_dir); // Halfway between light and observer direction from receiver.
@@ -406,11 +382,11 @@ void brdf(
 	immut f16vec3 f = fresnel(rec.f0, l_dot_h);
 
 	immut f16vec3 specular = (d * v) * f; // Distribution * visibility * Fresnel term.
-	sum_specular += n_dot_l * specular * rec.specular_multiplier;
+	f16vec3 reflected = specular * rec.specular_multiplier;
 
 	if (rec.reflects_diffuse) {
-		sum_diffuse += n_dot_l * fd_burley(rec.roughness, rec.n_dot_v, float16_t(n_dot_l), l_dot_h); // Add diffuse reflection.
+		reflected += fd_burley(rec.roughness, rec.n_dot_v, float16_t(n_dot_l), l_dot_h); // Add diffuse reflection.
 	}
 
-	// TODO: Is this correct for metals?
+	return n_dot_l * reflected; // TODO: Is this correct for metals?
 }
